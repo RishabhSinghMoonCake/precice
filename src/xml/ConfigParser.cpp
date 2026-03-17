@@ -22,20 +22,35 @@ namespace precice::xml {
 std::string decodeXML(std::string_view xml)
 {
   static const std::map<std::string_view, char> escapes{{"&lt;", '<'}, {"&gt;", '>'}, {"&amp;", '&'}, {"&quot;", '"'}, {"&apos;", '\''}};
-  std::string                                   decodedXml(xml);
-  while (true) {
-    bool changes{false};
-    for (const auto &kv : escapes) {
-      auto position = decodedXml.find(kv.first);
-      if (position != std::string::npos) {
-        decodedXml.replace(position, kv.first.length(), 1, kv.second);
-        changes = true;
-      }
-    }
-    if (!changes) {
+  std::string                                   decodedXml;
+  decodedXml.reserve(xml.size());
+  std::size_t pos = 0;
+
+  while (pos < xml.size()) {
+    std::size_t ampPos = xml.find('&', pos);
+    if (ampPos == std::string_view::npos) {
+      decodedXml.append(xml.substr(pos));
       break;
     }
-  };
+
+    decodedXml.append(xml.substr(pos, ampPos - pos));
+    std::string_view remString = xml.substr(ampPos);
+    bool found = false;
+
+    for(const auto& [escapeStr, replacement] : escapes) {
+      if (remString.substr(0, escapeStr.size()) == escapeStr) {
+        decodedXml += replacement;
+        pos = ampPos + escapeStr.size();
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) {
+      decodedXml += '&';
+      pos = ampPos + 1;
+    }
+  }
   return decodedXml;
 }
 

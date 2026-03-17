@@ -226,6 +226,20 @@ BOOST_AUTO_TEST_CASE(Decode)
   BOOST_TEST(decodeXML("Apostrophe &apos; test") == "Apostrophe ' test");
 
   BOOST_TEST(decodeXML("&quot; &lt; &gt; &gt; &lt; &amp; &quot; &amp; &apos;") == "\" < > > < & \" & '");
+
+  BOOST_TEST(decodeXML("&amp;lt;") == "&lt;");
+  BOOST_TEST(decodeXML("&amp;amp;") == "&amp;");
+
+  BOOST_TEST(decodeXML("&lt;&gt;&amp;&quot;&apos;") == "<>&\"'");
+
+  BOOST_TEST(decodeXML("This is a & test") == "This is a & test");
+  BOOST_TEST(decodeXML("Unknown &foo; entity") == "Unknown &foo; entity");
+  BOOST_TEST(decodeXML("Missing semicolon &lt") == "Missing semicolon &lt");
+
+  BOOST_TEST(decodeXML("&lt;start") == "<start");
+  BOOST_TEST(decodeXML("end&gt;") == "end>");
+
+  BOOST_TEST(decodeXML("") == "");
 }
 
 PRECICE_TEST_SETUP(1_rank)
