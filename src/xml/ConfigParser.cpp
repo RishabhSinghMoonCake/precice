@@ -35,12 +35,12 @@ std::string decodeXML(std::string_view xml)
 
     decodedXml.append(xml.substr(pos, ampPos - pos));
     std::string_view remString = xml.substr(ampPos);
-    bool found = false;
+    bool             found     = false;
 
-    for(const auto& [escapeStr, replacement] : escapes) {
+    for (const auto &[escapeStr, replacement] : escapes) {
       if (remString.substr(0, escapeStr.size()) == escapeStr) {
         decodedXml += replacement;
-        pos = ampPos + escapeStr.size();
+        pos   = ampPos + escapeStr.size();
         found = true;
         break;
       }
