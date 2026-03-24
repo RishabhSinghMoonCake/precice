@@ -79,10 +79,14 @@ void MeshConfiguration::xmlTagCallback(
         break;
       }
     }
-    PRECICE_CHECK(found,
-                  "Data with name \"{}\" used by mesh \"{}\" is not defined. "
-                  "Please define a data tag with name=\"{}\".",
-                  name, _meshes.back()->getName(), name);
+    
+    PRECICE_CHECK(
+        found,
+        "{}",
+        tag.formatError(fmt::format(
+          "Data \"{}\" used by mesh \"{}\" is not defined. "
+          "Define a <data name=\"{}\"> tag.",
+          name, _meshes.back()->getName(), name), name));
   }
 }
 

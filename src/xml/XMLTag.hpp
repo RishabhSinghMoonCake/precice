@@ -199,10 +199,29 @@ public:
     return _occurrence;
   }
 
+  int getLine() const {return _line; }
+  int getColumn() const {return _column; }
+  void setPosition(int line, int column, std::string lineContent , std::string fileName) 
+  {
+    _line = line; 
+    _column = column; 
+    _lineContent = std::move(lineContent);
+    _fileName = std::move(fileName);
+  }
+
+  std::string formatError(std::string_view message, std::string_view highlightTarget = "") const;
+
+  void readAttributes(const std::map<std::string, std::string> &aAttributes, int line, int column);
+
   /// reads all attributes of this tag
   void readAttributes(const std::map<std::string, std::string> &aAttributes);
 
 private:
+  int _line = -1;
+  int _column = -1;
+  std::string _lineContent;
+  std::string _fileName;
+
   mutable logging::Logger _log{"xml::XMLTag"};
 
   Listener &_listener;

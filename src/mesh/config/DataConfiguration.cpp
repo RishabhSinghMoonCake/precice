@@ -63,7 +63,7 @@ void DataConfiguration::xmlTagCallback(
 
     const int waveformDegree = tag.getIntAttributeValue(ATTR_DEGREE);
     PRECICE_CHECK(!(waveformDegree < time::Time::MIN_WAVEFORM_DEGREE),
-                  "You tried to configure the data with name \"{}\" to use the waveform-degree=\"{}\", but the degree must be at least \"{}\".", name, waveformDegree, time::Time::MIN_WAVEFORM_DEGREE);
+                  "{}", tag.formatError(fmt::format("You tried to configure the data with name \"{}\" to use the waveform-degree=\"{}\", but the degree must be at least \"{}\".", name, waveformDegree, time::Time::MIN_WAVEFORM_DEGREE),"waveform-degree"));
     addData(name, typeName, waveformDegree);
   } else {
     PRECICE_ASSERT(false, "Received callback from an unknown tag.", tag.getName());

@@ -27,6 +27,9 @@ public:
     std::string m_Prefix;
     bool        m_Used = false;
 
+    int m_Line = -1;
+    int m_Column = -1;
+
     using AttributePair = std::map<std::string, std::string>;
     AttributePair                      m_aAttributes;
     std::vector<std::shared_ptr<CTag>> m_aSubTags;
@@ -45,7 +48,13 @@ private:
 
   std::shared_ptr<precice::xml::XMLTag> m_pXmlTag;
 
+  
 public:
+  void* _ctxt = nullptr;
+  //file content split by lines
+  std::vector<std::string> _fileContent;
+  std::string _fileName;
+
   /// Parser ctor for Callback init
   ConfigParser(std::string_view filePath, const ConfigurationContext &context, std::shared_ptr<XMLTag> pXmlTag);
 
@@ -69,7 +78,9 @@ public:
   void OnStartElement(
       std::string_view    localname,
       std::string_view    prefix,
-      CTag::AttributePair attributes);
+      CTag::AttributePair attributes,
+      int line,
+      int column);
 
   /// Callback for End-Tag
   void OnEndElement();

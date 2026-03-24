@@ -181,21 +181,16 @@ Eigen::VectorXd XMLTag::getEigenVectorXdAttributeValue(const std::string &name) 
   PRECICE_UNREACHABLE("The XMLAttribute doesn't exist, check its default.");
 }
 
-void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttributes)
+void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttributes, int line, int column)
 {
   PRECICE_TRACE();
 
-  // Check for unexpected attributes and hints
   for (const auto &element : aAttributes) {
     const auto &name = element.first;
-    if (hasAttribute(name)) {
-      continue;
-    }
+    if (hasAttribute(name)) continue;
 
-    // check existing hints
-    if (auto pos = _attributeHints.find(name);
-        pos != _attributeHints.end()) {
-      PRECICE_ERROR("The tag <{}> in the configuration contains the attribute \"{}\". {}", _fullName, name, pos->second);
+    if (auto pos = _attributeHints.find(name); pos != _attributeHints.end()) {
+      PRECICE_ERROR("Line {}:{} - The tag <{}> in the configuration contains the attribute \"{}\". {}", line, column, _fullName, name, pos->second);
     }
 
     auto expected = getAttributeNames();
@@ -204,16 +199,13 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
       matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
       std::vector<std::string> stringMatches;
       std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-      PRECICE_ERROR("The tag <{}> in the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?", _fullName, name, fmt::join(stringMatches, ", "));
+      PRECICE_ERROR("Line {}:{} - The tag <{}> in the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?", line, column, _fullName, name, fmt::join(stringMatches, ", "));
     }
-    PRECICE_ERROR("The tag <{}> in the configuration contains an unknown attribute \"{}\". Expected attributes are {}.", _fullName, name, fmt::join(expected, ", "));
+    PRECICE_ERROR("Line {}:{} - The tag <{}> in the configuration contains an unknown attribute \"{}\". Expected attributes are {}.", line, column, _fullName, name, fmt::join(expected, ", "));
   }
 
-  // Read all attributes
   for (auto &attribute : _attributes) {
-    std::visit(
-        [this, &aAttributes](auto &attribute) { attribute.readValue(_fullName, aAttributes); },
-        attribute);
+    std::visit([this, &aAttributes, line, column](auto &attribute) { attribute.readValue(_fullName, aAttributes, line, column); }, attribute);
   }
 }
 
@@ -224,6 +216,41 @@ std::vector<std::string> XMLTag::getAttributeNames() const
     names.push_back(xml::getName(attribute));
   }
   return names;
+}
+
+std::string XMLTag::formatError(std::string_view message, std::string_view highlightTarget) const
+{
+  if (_line <= 0 || _lineContent.empty()) {
+    return std::string(message);
+  }
+
+  std::ostringstream out;
+  out << "error: " << message << "\n";
+  out << " --> " << (_fileName.empty() ? "line" : _fileName) << ":" << _line << "\n";
+
+  std::string linePrefix = std::to_string(_line) + " | ";
+  out << linePrefix << _lineContent << "\n";
+
+  size_t caretColumn = std::max(0, _column - 1);
+  size_t caretLength = 1;
+
+  if (!highlightTarget.empty()) {
+    size_t foundPos = _lineContent.find(highlightTarget);
+    if (foundPos != std::string::npos) {
+      caretColumn = foundPos; 
+      caretLength = highlightTarget.length(); 
+    }
+  } else {
+    size_t tagPos = _lineContent.find("<" + _name);
+    if (tagPos != std::string::npos) {
+      caretColumn = tagPos + 1; 
+    }
+  }
+
+  out << std::string(linePrefix.size(), ' ') << "| ";
+  out << std::string(caretColumn, ' ') << std::string(caretLength, '^') << "\n";
+
+  return out.str();
 }
 
 void XMLTag::areAllSubtagsConfigured() const

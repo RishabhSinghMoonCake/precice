@@ -81,10 +81,18 @@ void OnStartElementNs(
   }
 
   auto pParser = static_cast<ConfigParser *>(ctx);
+  int line = -1;
+  int col = -1;
+  if(pParser->_ctxt)
+  {
+    auto parserCtxt = static_cast<xmlParserCtxtPtr>(pParser->_ctxt);
+    line = xmlSAX2GetLineNumber(parserCtxt);
+    col = xmlSAX2GetColumnNumber(parserCtxt);
+  }
 
   std::string_view sPrefix(prefix == nullptr ? "" : reinterpret_cast<const char *>(prefix));
 
-  pParser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap);
+  pParser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, line, col);
 }
 
 void OnEndElementNs(
@@ -201,12 +209,24 @@ int ConfigParser::readXmlFile(std::string const &filePath)
 
   PRECICE_CHECK(!content.empty(), "The configuration file \"{}\" is empty.", filePath);
 
+  _fileName = filePath;
+
+  std::istringstream contentStream(content);
+  std::string currentLine;
+  while (std::getline(contentStream, currentLine)) {
+    _fileContent.push_back(currentLine);
+  }
+
   _hash = utils::preciceHash(content);
 
   xmlParserCtxtPtr ctxt = xmlCreatePushParserCtxt(&SAXHandler, static_cast<void *>(this),
                                                   content.c_str(), content.size(), nullptr);
 
+  _ctxt = ctxt;                                                  
+
   xmlParseChunk(ctxt, nullptr, 0, 1);
+
+  _ctxt = nullptr; //clear ctxt
   xmlFreeParserCtxt(ctxt);
   xmlCleanupParser();
 
@@ -262,26 +282,34 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Did you mean <{}>?", expectedName, fmt::join(stringMatches, ">,<"));
+        PRECICE_ERROR("Line {}:{} - The configuration contains an unknown tag <{}>. Did you mean <{}>?", subtag->m_Line, subtag->m_Column, expectedName, fmt::join(stringMatches, ">,<"));
       } else {
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Expected tags are {}.", expectedName, fmt::join(names, ", "));
+        PRECICE_ERROR("Line {}:{} - The configuration contains an unknown tag <{}>. Expected tags are {}.", subtag->m_Line, subtag->m_Column, expectedName, fmt::join(names, ", "));
       }
     }
 
     auto pDefSubTag = *tagPosition;
     pDefSubTag->resetAttributes();
 
+    std::string lineContent = "";
+    if (subtag->m_Line > 0 && subtag->m_Line <= static_cast<int>(_fileContent.size())) {
+        lineContent = _fileContent[subtag->m_Line - 1];
+    }
+    // Transfer Location
+    pDefSubTag->setPosition(subtag->m_Line, subtag->m_Column, lineContent , _fileName);
+
     if ((pDefSubTag->_occurrence == XMLTag::OCCUR_ONCE) || (pDefSubTag->_occurrence == XMLTag::OCCUR_NOT_OR_ONCE)) {
       PRECICE_CHECK(usedTags.count(pDefSubTag->_fullName) == 0,
-                    "Tag <{}> is not allowed to occur multiple times.", pDefSubTag->_fullName);
+                    "Line {}:{} - Tag <{}> is not allowed to occur multiple times.", subtag->m_Line, subtag->m_Column, pDefSubTag->_fullName);
       usedTags.emplace(pDefSubTag->_fullName);
     }
 
     pDefSubTag->_configuredNamespaces[pDefSubTag->_namespace] = true;
-    pDefSubTag->readAttributes(subtag->m_aAttributes);
+    pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->m_Line, subtag->m_Column);
     pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag);
     pDefSubTag->_configured = true;
 
+    //Recursion for child tags
     connectTags(context, pDefSubTag->_subtags, subtag->m_aSubTags);
 
     pDefSubTag->areAllSubtagsConfigured();
@@ -292,13 +320,17 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 void ConfigParser::OnStartElement(
     std::string_view    localname,
     std::string_view    prefix,
-    CTag::AttributePair attributes)
+    CTag::AttributePair attributes, 
+    int line,
+    int column)
 {
   auto pTag = std::make_shared<CTag>();
 
   pTag->m_Prefix      = prefix;
   pTag->m_Name        = localname;
   pTag->m_aAttributes = std::move(attributes);
+  pTag->m_Line = line;
+  pTag->m_Column = column;
 
   if (not m_CurrentTags.empty()) {
     auto pParentTag = m_CurrentTags.back();
